@@ -20,17 +20,15 @@
 #include <vector>
 using namespace godot;
 
-inline IPLStaticMesh godot_mesh_to_ipl_mesh(Ref<Mesh> mesh, IPLScene scene, IPLMaterial material, Transform3D trf, int surface_idx) {
-	Array dat = mesh->surface_get_arrays(surface_idx);
-	Array verts = dat[Mesh::ARRAY_VERTEX];
-	Array tris = dat[Mesh::ARRAY_INDEX];
+inline IPLStaticMesh godot_mesh_to_ipl_mesh(Ref<Mesh> mesh, IPLScene scene, IPLMaterial material, Transform3D trf) {
+	PackedVector3Array tris = mesh->get_faces();
 
-	std::vector<IPLVector3> ipl_verts(verts.size());
+	std::vector<IPLVector3> ipl_verts(tris.size());
 	std::vector<IPLTriangle> ipl_tris(tris.size() / 3);
 	std::vector<IPLint32> ipl_mat_indices(tris.size() / 3);
 
-	for (int j = 0; j < verts.size(); j++) {
-		Vector3 vert = verts[j];
+	for (int j = 0; j < tris.size(); j++) {
+		Vector3 vert = tris[j];
 		vert = trf.basis.xform(vert);
 		vert += trf.origin;
 		ipl_verts[j] = ipl_vec3_from(vert);
@@ -38,15 +36,15 @@ inline IPLStaticMesh godot_mesh_to_ipl_mesh(Ref<Mesh> mesh, IPLScene scene, IPLM
 
 	for (int j = 0; j < tris.size(); j += 3) {
 		// godot tris are cw, ipl tris are ccw
-		ipl_tris[j / 3].indices[0] = tris[j];
-		ipl_tris[j / 3].indices[1] = tris[j + 2];
-		ipl_tris[j / 3].indices[2] = tris[j + 1];
+		ipl_tris[j / 3].indices[0] = j;
+		ipl_tris[j / 3].indices[1] = j + 2;
+		ipl_tris[j / 3].indices[2] = j + 1;
 		ipl_mat_indices[j / 3] = 0;
 	}
 
 	IPLMaterial mats[1] = { material };
 	IPLStaticMeshSettings static_mesh_cfg{};
-	static_mesh_cfg.numVertices = int(verts.size());
+	static_mesh_cfg.numVertices = int(tris.size());
 	static_mesh_cfg.numTriangles = int(tris.size() / 3);
 	static_mesh_cfg.numMaterials = 1;
 	static_mesh_cfg.vertices = ipl_verts.data();
@@ -82,11 +80,7 @@ inline std::vector<IPLStaticMesh> create_meshes_from_mesh_inst_3d(MeshInstance3D
 		material = mat->get_material();
 	}
 
-	for (int i = 0; i < mesh->get_surface_count(); i++) {
-		auto ipl_mesh = godot_mesh_to_ipl_mesh(mesh, scene, material, trf, i);
-		p_meshes.push_back(ipl_mesh);
-	}
-
+	p_meshes.push_back(godot_mesh_to_ipl_mesh(mesh, scene, material, trf));
 	return p_meshes;
 }
 
@@ -170,10 +164,7 @@ inline std::vector<IPLStaticMesh> create_meshes_from_coll_inst_3d(CollisionShape
 		return p_meshes;
 	}
 
-	for (int i = 0; i < mesh->get_surface_count(); i++) {
-		auto ipl_mesh = godot_mesh_to_ipl_mesh(mesh, scene, material, trf, i);
-		p_meshes.push_back(ipl_mesh);
-	}
+	p_meshes.push_back(godot_mesh_to_ipl_mesh(mesh, scene, material, trf));
 	mesh.unref();
 	return p_meshes;
 }
